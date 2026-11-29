@@ -74,7 +74,7 @@ flight-comparison-tool/
 │   │   │   ├── genkit.flows.ts                   # Flujos exportados para Firebase Genkit Developer UI
 │   │   │   ├── app.module.ts
 │   │   │   └── main.ts
-│   │   ├── .env.example                          # Plantilla de variables de entorno del backend
+│   │   ├── .env.example                          # Plantilla de variables del backend (lista para modo local)
 │   │   └── Dockerfile                            # Imagen de producción para Railway (node:22-slim + Prisma + NestJS)
 │   └── web/                                      # Frontend Next.js 16 "V Flights" (Puerto 3000)
 │       ├── public/                               # Activos estáticos e identidad visual (logo.jpg, iconos)
@@ -95,7 +95,7 @@ flight-comparison-tool/
 │       │   ├── lib/
 │       │   │   └── api.ts                        # Cliente HTTP tipado (directo o vía /api/proxy), gestión JWT y caché de aeropuertos
 │       │   └── proxy.ts                          # Next.js Proxy: puerta de acceso privado (?key=...) y cabecera X-Robots-Tag
-│       └── .env.example                          # Plantilla de variables de entorno del frontend
+│       └── .env.example                          # Plantilla de variables del frontend (lista para modo local)
 ├── docs/                                         # Documentación técnica detallada (01 al 11)
 ├── docker-compose.yml                            # Servicios de infraestructura local (PostgreSQL 15 y Redis 7)
 ├── railway.json                                  # Configuración de build Docker y healthcheck (/health) para Railway
@@ -139,55 +139,228 @@ flight-comparison-tool/
 
 ## Instalación y Ejecución en Local
 
-### Requisitos Previos
+Esta guía explica paso a paso cómo preparar un equipo desde cero (Windows, macOS o Linux) y levantar **V Flights** en local.
 
-- **Node.js v20+** (recomendado v22) y **`pnpm`** (`pnpm@12.9.1`).
-- **Docker** y **Docker Compose** en ejecución.
-- API Key de [Ignav](https://ignav.com/) *(opcional si se usa `USE_IGNAV_MOCK="true"`)*.
-- API Key de Google Gemini (`GOOGLE_GENAI_API_KEY`, *opcional si se usa `USE_AGENT_MOCK="true"`*).
-- Token de un bot de Telegram creado en [@BotFather](https://t.me/BotFather) *(opcional si no se requieren notificaciones reales en local)*.
+> **Listo para funcionar en local sin claves externas:** las plantillas `apps/api/.env.example` y `apps/web/.env.example` vienen preconfiguradas para desarrollo local:
+> - **Sin puerta de acceso privado (`PRIVATE_ACCESS_ENABLED="false"`):** entras directamente a `http://localhost:3000` sin necesidad de `?key=...`.
+> - **Registro de usuarios abierto (`ALLOW_REGISTRATION="true"` y `ALLOWED_EMAILS=""`):** puedes crear tus propias cuentas desde `/login`.
+> - **Mocks activados por defecto (`USE_IGNAV_MOCK="true"` y `USE_AGENT_MOCK="true"`):** no necesitas API Key de Ignav ni de Google Gemini para probar vuelos ni el chat de Vera.
+> - **Sin gateway bloqueado (`API_GATEWAY_ENABLED="false"`):** el frontend conecta directamente con `http://localhost:3001`.
 
-### Pasos de Instalación
+---
 
-1. **Clonar el repositorio:**
-   ```bash
-   git clone https://github.com/seforox/flight-comparison-tool.git
-   cd flight-comparison-tool
-   ```
+### Parte 1: Requisitos Previos e Instalación de Herramientas
 
-2. **Configurar variables de entorno:**
-   - **Backend:** Copiar `apps/api/.env.example` a `apps/api/.env` y ajustar los valores (para desarrollo local con Docker puedes dejar `DATABASE_URL` y `REDIS_URL` por defecto, `CORS_ORIGIN="http://localhost:3000"`, `API_GATEWAY_ENABLED="false"`, y activar `USE_IGNAV_MOCK="true"` / `USE_AGENT_MOCK="true"` si quieres probar sin API keys externas).
-   - **Frontend (opcional en local):** Si deseas configurar proxy o acceso privado en local, copia `apps/web/.env.example` a `apps/web/.env.local`. Por defecto, sin `.env.local`, el frontend apunta directamente a `http://localhost:3001`.
+Necesitarás instalar **Git**, **Node.js**, **pnpm** y **Docker** (con Docker Compose). Si ya tienes alguna de estas herramientas instalada, comprueba su versión con el comando de verificación correspondiente y pasa a la siguiente.
 
-3. **Levantar la infraestructura local (PostgreSQL 15 y Redis 7):**
-   ```bash
-   docker compose up -d
-   ```
+#### 1. Instalar Git
+- **Windows:** descarga el instalador desde [git-scm.com/downloads](https://git-scm.com/downloads) o instálalo con `winget`:
+  ```powershell
+  winget install --id Git.Git -e --source winget
+  ```
+- **macOS:** ejecuta `xcode-select --install` o usa Homebrew (`brew install git`).
+- **Linux (Ubuntu/Debian):**
+  ```bash
+  sudo apt update && sudo apt install -y git
+  ```
+- **Verificar instalación:**
+  ```bash
+  git --version
+  ```
 
-4. **Instalar dependencias y aplicar migraciones de base de datos:**
-   ```bash
-   pnpm install
-   cd apps/api
-   npx prisma migrate deploy
-   cd ../..
-   ```
-   *(Al iniciar el backend, `AirportsController` verificará y sembrará automáticamente los +8.000 aeropuertos IATA desde `apps/api/prisma/airports-seed.json`).*
+#### 2. Instalar Node.js (v20+ requerido, recomendado v22 LTS)
+- **Windows / macOS (opción más sencilla):** descarga el instalador **LTS (v22)** desde [nodejs.org](https://nodejs.org/) y sigue el asistente (incluye `npm` y `corepack`).
+  - En Windows también puedes instalarlo con `winget`:
+    ```powershell
+    winget install OpenJS.NodeJS.LTS
+    ```
+  - En macOS también puedes usar Homebrew:
+    ```bash
+    brew install node@22
+    ```
+- **Linux (Ubuntu/Debian) con `nvm` (recomendado):**
+  ```bash
+  curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+  # Reinicia la terminal (o ejecuta: source ~/.bashrc) y luego:
+  nvm install 22
+  nvm use 22
+  ```
+- **Verificar instalación** *(cierra y vuelve a abrir la terminal tras instalar)*:
+  ```bash
+  node -v   # Debe mostrar v20.x o superior (recomendado v22.x)
+  npm -v
+  ```
 
-5. **Iniciar la aplicación en modo desarrollo:**
-   - **Backend + Frontend en paralelo desde la raíz:**
-     ```bash
-     pnpm dev
-     ```
-   - **O por separado en dos terminales:**
-     - Backend (NestJS en `http://localhost:3001`): `pnpm dev:api`
-     - Frontend (Next.js en `http://localhost:3000`): `pnpm dev:web`
+#### 3. Instalar `pnpm` (`pnpm@12.9.1`)
+El proyecto utiliza `pnpm workspaces` con la versión fijada en `package.json` (`pnpm@12.9.1`). Elige **una** de las siguientes opciones:
 
-6. **Ejecutar tests unitarios (Jest) y compilación:**
-   ```bash
-   pnpm test:api
-   pnpm build
-   ```
-   *(Para abrir la interfaz de depuración de **Firebase Genkit**, ejecuta `cd apps/api && pnpm genkit:ui`).*
+- **Opción A — Con Corepack (recomendada, viene incluido con Node.js):**
+  ```bash
+  corepack enable
+  corepack prepare pnpm@12.9.1 --activate
+  ```
+- **Opción B — Instalación global mediante `npm`:**
+  ```bash
+  npm install -g pnpm@12.9.1
+  ```
+- **Opción C — Gestores de paquetes del sistema:**
+  - **Windows (PowerShell):** `winget install pnpm.pnpm`
+  - **macOS (Homebrew):** `brew install pnpm`
+- **Verificar instalación:**
+  ```bash
+  pnpm -v   # Debe mostrar 12.x (idealmente 12.9.1)
+  ```
+  > **Nota en Windows (PowerShell):** si al ejecutar `pnpm` aparece un error indicando que la ejecución de scripts (`pnpm.ps1`) está deshabilitada, tienes dos soluciones:
+  > 1. Habilitar scripts locales para tu usuario en PowerShell:
+  >    ```powershell
+  >    Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+  >    ```
+  > 2. O ejecutar todos los comandos desde **CMD (Símbolo del sistema)** o **Git Bash**.
+
+#### 4. Instalar Docker y Docker Compose
+Se utilizan para levantar **PostgreSQL 15** y **Redis 7** en contenedores sin tener que instalarlos ni configurarlos a mano en tu sistema.
+
+- **Windows y macOS:** descarga e instala [Docker Desktop](https://www.docker.com/products/docker-desktop/) *(en Windows requiere tener WSL 2 activado; el propio instalador de Docker Desktop te guía)*. **Asegúrate de abrir Docker Desktop** antes de continuar hasta que indique que el motor está en ejecución (*Engine running*).
+- **Linux (Ubuntu/Debian):** sigue la guía oficial de [Docker Engine + Compose Plugin](https://docs.docker.com/engine/install/).
+- **Verificar instalación:**
+  ```bash
+  docker --version
+  docker compose version
+  ```
+
+---
+
+### Parte 2: Instalación y Puesta en Marcha del Proyecto
+
+#### Paso 1: Clonar el repositorio
+```bash
+git clone https://github.com/seforox/flight-comparison-tool.git
+cd flight-comparison-tool
+```
+
+#### Paso 2: Crear los archivos de variables de entorno (`.env`)
+Copia las plantillas `.env.example` (sin eliminar ni renombrar los archivos originales). Ambas vienen **listas para funcionar en local tal cual**:
+
+- **En macOS / Linux / Git Bash:**
+  ```bash
+  cp apps/api/.env.example apps/api/.env
+  cp apps/web/.env.example apps/web/.env.local
+  ```
+- **En Windows (PowerShell):**
+  ```powershell
+  Copy-Item apps/api/.env.example apps/api/.env
+  Copy-Item apps/web/.env.example apps/web/.env.local
+  ```
+- **En Windows (CMD):**
+  ```cmd
+  copy apps\api\.env.example apps\api\.env
+  copy apps\web\.env.example apps\web\.env.local
+  ```
+
+> **¿Qué queda configurado por defecto al copiar estas plantillas?**
+>
+> | Archivo | Configuración por defecto en local | Efecto |
+> |---|---|---|
+> | `apps/api/.env` | `CORS_ORIGIN="http://localhost:3000"` | Permite peticiones desde el frontal local |
+> | `apps/api/.env` | `DATABASE_URL` y `REDIS_URL` apuntando a `localhost` | Conectan directamente con los contenedores de `docker-compose.yml` |
+> | `apps/api/.env` | `ALLOW_REGISTRATION="true"` y `ALLOWED_EMAILS=""` | Permite registrar cualquier usuario nuevo desde `/login` |
+> | `apps/api/.env` | `API_GATEWAY_ENABLED="false"` | Permite llamadas directas del frontal al backend |
+> | `apps/api/.env` | `USE_IGNAV_MOCK="true"` y `USE_AGENT_MOCK="true"` | Vuelos y agente IA "Vera" funcionan sin API keys externas |
+> | `apps/web/.env.local` | `NEXT_PUBLIC_USE_API_PROXY="false"` y `NEXT_PUBLIC_API_URL="http://localhost:3001"` | El navegador llama directamente a la API local |
+> | `apps/web/.env.local` | `PRIVATE_ACCESS_ENABLED="false"` | Acceso directo en `http://localhost:3000` sin parámetro `?key=...` |
+>
+> **Opcional (activar servicios reales en local):** si en algún momento quieres probar las APIs reales, edita `apps/api/.env`:
+> - **Vuelos reales (Ignav):** cambia `USE_IGNAV_MOCK="false"` y rellena `IGNAV_API_KEY`.
+> - **Agente IA real (Google Gemini):** cambia `USE_AGENT_MOCK="false"` y rellena `GOOGLE_GENAI_API_KEY`.
+> - **Notificaciones push reales (Telegram):** rellena `TELEGRAM_BOT_TOKEN` con el token de [@BotFather](https://t.me/BotFather).
+
+#### Paso 3: Levantar PostgreSQL 15 y Redis 7 con Docker
+Desde la raíz del proyecto, arranca los contenedores en segundo plano:
+```bash
+docker compose up -d
+```
+Puedes comprobar que ambos servicios (`flight-db` en el puerto `5432` y `flight-redis` en el puerto `6379`) están activos con:
+```bash
+docker compose ps
+```
+
+#### Paso 4: Instalar las dependencias del monorepo
+Desde la raíz del proyecto, ejecuta:
+```bash
+pnpm install
+```
+Esto instalará todas las dependencias del monorepo (`apps/api` y `apps/web`) respetando el `pnpm-lock.yaml`.
+
+#### Paso 5: Generar el cliente de Prisma y aplicar las migraciones
+Con PostgreSQL ya arrancado en Docker, genera el cliente de Prisma y crea las tablas en la base de datos local:
+```bash
+pnpm --filter api exec prisma generate
+pnpm --filter api exec prisma migrate deploy
+```
+> **Notas importantes:**
+> - Usa siempre `pnpm --filter api exec prisma` en lugar de `npx prisma` para asegurar que se ejecuta Prisma 6 instalado en el proyecto.
+> - **Si en redes corporativas o Windows `prisma generate` falla con `unable to verify the first certificate`**, ejecútalo indicando los certificados del sistema:
+>   - **PowerShell:** `$env:NODE_OPTIONS="--use-system-ca"; pnpm --filter api exec prisma generate`
+>   - **CMD:** `set NODE_OPTIONS=--use-system-ca && pnpm --filter api exec prisma generate`
+> - **Catálogo de aeropuertos:** al iniciar el backend por primera vez, `AirportsController` comprobará la tabla `Airport` y sembrará automáticamente los **+8.000 aeropuertos IATA** desde `apps/api/prisma/airports-seed.json` (no requiere paso manual; si alguna vez quieres ejecutarlo manualmente, existe `node apps/api/prisma/seed-airports.js`).
+
+#### Paso 6: Iniciar la aplicación en modo desarrollo
+- **Opción 1 — Backend y Frontend en paralelo desde la raíz (recomendada):**
+  ```bash
+  pnpm dev
+  ```
+- **Opción 2 — Por separado en dos terminales:**
+  - Terminal 1 — Backend NestJS (`http://localhost:3001`):
+    ```bash
+    pnpm dev:api
+    ```
+  - Terminal 2 — Frontend Next.js (`http://localhost:3000`):
+    ```bash
+    pnpm dev:web
+    ```
+
+Comprueba que todo está operativo:
+- **API (healthcheck):** abre [http://localhost:3001/health](http://localhost:3001/health) → debe responder `{"status":"ok",...}`.
+- **Frontend:** abre [http://localhost:3000](http://localhost:3000) → verás la landing page de **V Flights** directamente, sin pedir ninguna clave.
+
+#### Paso 7: Crear un usuario local y probar la aplicación
+La base de datos PostgreSQL local arranca vacía *(la cuenta de evaluación `tfmbigschool@test.com` solo existe en producción)*.
+
+1. Entra en [http://localhost:3000/login](http://localhost:3000/login).
+2. Selecciona la pestaña **Crear Cuenta** e introduce un correo electrónico y una contraseña (mínimo 6 caracteres).
+3. Una vez dentro del panel, ya puedes:
+   - Buscar rutas en el selector de **+8.000 aeropuertos IATA**.
+   - Crear, editar, pausar o reanudar alertas semanales (el motor BullMQ devolverá vuelos simulados al instante gracias a `USE_IGNAV_MOCK="true"`).
+   - Abrir el chat de **Vera** y probar tanto búsquedas definidas como recomendaciones de destinos en modo local (`USE_AGENT_MOCK="true"`).
+
+#### Paso 8: Tests unitarios, compilación y utilidades (opcional)
+- **Ejecutar la suite de tests unitarios (Jest) del backend:**
+  ```bash
+  pnpm test:api
+  ```
+- **Compilar backend y frontend para verificar que no hay errores de TypeScript/build:**
+  ```bash
+  pnpm build
+  ```
+- **Abrir la interfaz de depuración de Firebase Genkit:**
+  ```bash
+  cd apps/api && pnpm genkit:ui
+  ```
+- **Detener los contenedores de Docker al terminar:**
+  ```bash
+  docker compose down
+  ```
+  *(Si quieres borrar completamente los datos locales de PostgreSQL y Redis para empezar con una base de datos limpia, usa `docker compose down -v` y vuelve a ejecutar los Pasos 3 y 5.)*
+
+---
+
+### Solución Rápida de Problemas Comunes en Local
+
+- **Error de conexión a PostgreSQL o Redis (`ECONNREFUSED`):** verifica que Docker Desktop está abierto y ejecuta `docker compose up -d`.
+- **Puertos ocupados (`3000`, `3001`, `5432` o `6379`):** asegúrate de no tener otro servidor Next.js, NestJS, PostgreSQL o Redis local usando esos puertos.
+- **El frontal pide acceso privado (`403 Acceso privado`):** comprueba que `PRIVATE_ACCESS_ENABLED="false"` en `apps/web/.env.local` y reinicia `pnpm dev`.
+- **No deja registrar nuevos usuarios (`403` en `/auth/register`):** comprueba que `ALLOW_REGISTRATION="true"` y `ALLOWED_EMAILS=""` en `apps/api/.env` y reinicia `pnpm dev`.
+- **Error de CORS en el navegador:** verifica que `CORS_ORIGIN="http://localhost:3000"` en `apps/api/.env` (sin barra `/` al final).
 
 ---
 
